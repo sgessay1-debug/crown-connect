@@ -28,19 +28,39 @@ jobs:
           flutter create --platforms=ios --project-name crown_connect .
 
       # 4. Podfile 생성 여부 확인
+
       - name: Ensure iOS Podfile
+        shell: bash
         run: |
+          set -e
+
           if [ ! -f ios/Podfile ]; then
-            echo "Podfile not found. Regenerating iOS platform files."
-            flutter create --platforms=ios --project-name crown_connect .
+            echo "Generating iOS platform in temporary project..."
+
+            rm -rf /tmp/crown_connect_ios
+
+            flutter create \
+              --platforms=ios \
+              --project-name crown_connect \
+              --org com.crownconnect \
+              /tmp/crown_connect_ios
+
+            if [ ! -f /tmp/crown_connect_ios/ios/Podfile ]; then
+              echo "ERROR: Temporary Podfile was not generated."
+              exit 1
+            fi
+
+            rm -rf ios
+            cp -R /tmp/crown_connect_ios/ios ./ios
           fi
 
           if [ ! -f ios/Podfile ]; then
-            echo "ERROR: ios/Podfile was not created."
+            echo "ERROR: ios/Podfile is missing."
             exit 1
           fi
 
-          echo "Podfile successfully found."
+          echo "SUCCESS: ios/Podfile exists."
+
 
       # 5. 블루투스 권한 설정
       - name: Set Bluetooth permission
