@@ -1,116 +1,45 @@
-
 name: Build CROWN CONNECT iOS
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: macos-latest
-
     steps:
-      # 1. GitHub 저장소 다운로드
-      - name: Download source
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Flutter 설치
-      - name: Install Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      # 3. iOS 프로젝트 생성
       - name: Generate iOS project
         run: |
-          flutter create --platforms=ios --project-name crown_connect .
-
-      # 4. Podfile 생성 여부 확인
-
-
-      - name: Ensure iOS Podfile
-        shell: bash
-        run: |
-          set -e
-
-          echo "Checking Flutter project..."
-
-          if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found."
-            exit 1
+          if [ ! -d ios ]; then
+            flutter create --platforms=ios --org com.crownconnect --project-name crown_connect .
           fi
 
-          if [ ! -f lib/main.dart ]; then
-            echo "ERROR: lib/main.dart not found."
-            exit 1
-          fi
-
-          echo "Generating iOS platform in current project..."
-
-          flutter create \
-            --platforms=ios \
-            --project-name crown_connect \
-            --org com.crownconnect \
-            .
-
-          if [ ! -f ios/Podfile ]; then
-            echo "ERROR: ios/Podfile was not generated."
-            echo "Checking generated iOS files..."
-            ls -la ios || true
-            exit 1
-          fi
-
-          echo "SUCCESS: ios/Podfile exists."
-          ls -la ios/Podfile
-
-
-      # 5. 블루투스 권한 설정
       - name: Set Bluetooth permission
         run: |
-          /usr/libexec/PlistBuddy \
-            -c "Add :NSBluetoothAlwaysUsageDescription string 'MP913i Bluetooth connection'" \
-            ios/Runner/Info.plist || true
+          plutil -replace NSBluetoothAlwaysUsageDescription -string "MP913i 연결을 위해 블루투스를 사용합니다." ios/Runner/Info.plist
 
-      # 6. Flutter 패키지 설치
       - name: Install dependencies
-        run: |
-          flutter pub get
+        run: flutter pub get
 
-      # 7. CocoaPods 설치
-      - name: Install CocoaPods
-        run: |
-          cd ios
-          pod install --repo-update
-
-      # 8. 서명 없이 iOS 앱 빌드
       - name: Build unsigned iOS app
-        run: |
-          xcodebuild \
-            -workspace ios/Runner.xcworkspace \
-            -scheme Runner \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/ios/derived \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+        run: flutter build ios --release --no-codesign
 
-      # 9. IPA 파일 생성
       - name: Package IPA
         run: |
           mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr crown-connect-unsigned.ipa Payload
 
-          cp -R build/ios/derived/Build/Products/Release-iphoneos/Runner.app Payload/
-
-          zip -r CROWN-CONNECT-unsigned.ipa Payload
-
-      # 10. IPA 파일 저장
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: crown-connect-unsigned-ipa
-          path: CROWN-CONNECT-unsigned.ipa
-          retention-days: 7
+          path: crown-connect-unsigned.ipa
