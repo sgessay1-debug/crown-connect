@@ -25,21 +25,36 @@ jobs:
 
       - name: Set Bluetooth permission
         run: |
-          /usr/libexec/PlistBuddy -c 'Add :NSBluetoothAlwaysUsageDescription string "MP913i 연결을 위해 Bluetooth를 사용합니다."' ios/Runner/Info.plist || true
+          /usr/libexec/PlistBuddy -c 'Add :NSBluetoothAlwaysUsageDescription string "MP913i Bluetooth connection"' ios/Runner/Info.plist || true
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build iOS app
-        run: flutter build ios --release --no-codesign
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install
 
-      - name: Create IPA
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios/derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          cp -R build/ios/derived/Build/Products/Release-iphoneos/Runner.app Payload/
           zip -r CROWN-CONNECT-unsigned.ipa Payload
 
-      - name: Save IPA
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: crown-connect-unsigned-ipa
