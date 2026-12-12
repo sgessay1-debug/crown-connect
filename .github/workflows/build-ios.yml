@@ -1,0 +1,47 @@
+
+name: Build CROWN CONNECT iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate iOS project
+        run: flutter create --platforms=ios .
+
+      - name: Set Bluetooth permission
+        run: |
+          /usr/libexec/PlistBuddy -c 'Add :NSBluetoothAlwaysUsageDescription string "MP913i 연결을 위해 Bluetooth를 사용합니다."' ios/Runner/Info.plist || true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS app
+        run: flutter build ios --release --no-codesign
+
+      - name: Create IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -r CROWN-CONNECT-unsigned.ipa Payload
+
+      - name: Save IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: crown-connect-unsigned-ipa
+          path: CROWN-CONNECT-unsigned.ipa
+          retention-days: 7
