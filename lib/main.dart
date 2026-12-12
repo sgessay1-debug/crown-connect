@@ -240,6 +240,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _onLinkUp(device);
       } else if (s == BluetoothConnectionState.disconnected) {
         _rssiGen++;
+        // Android: FBP does not re-issue auto-connect by itself, so ask again.
+        if (Platform.isAndroid && _connected && _keepAlive && _savedDeviceId != null) {
+          device.connect(license: License.free, autoConnect: true, mtu: null).catchError((_) {});
+        }
         _isUnlockedByProximity = false;
         if (mounted) {
           setState(() {
@@ -253,8 +257,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     });
     try {
-      if (_keepAlive) {
-        // pending connection, never times out; FBP re-issues it after each disconnect
+      if (Platform.isAndroid && !silent) {
+        // Android: autoConnect is very slow for a first connection, so connect directly.
+        try {
+          await device.connect(license: License.free, timeout: const Duration(seconds: 15), autoConnect: false);
+        } catch (e) {
+          if (!_keepAlive) rethrow;
+          await device.connect(license: License.free, autoConnect: true, mtu: null);
+          if (mounted) setState(() { _busy = false; _status = '연결 대기 중… (모듈 범위 안이면 곧 연결됩니다)'; });
+        }
+      } else if (_keepAlive) {
+        // pending connection, never times out; re-issued after each disconnect
         await device.connect(license: License.free, autoConnect: true, mtu: null);
         if (!silent && mounted) setState(() { _busy = false; _status = '연결 대기 중… (모듈 범위 안이면 곧 연결됩니다)'; });
       } else {
