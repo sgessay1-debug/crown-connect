@@ -29,13 +29,29 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Prepare iOS build (Podfile + CocoaPods)
+        run: flutter build ios --release --no-codesign --config-only
+
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign
+        run: |
+          cd ios
+          xcodebuild \
+            -workspace Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ../build/xcode \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
+          cp -R build/xcode/Build/Products/Release-iphoneos/Runner.app Payload/
           zip -qr crown-connect-unsigned.ipa Payload
 
       - name: Upload IPA
