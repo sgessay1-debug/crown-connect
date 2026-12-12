@@ -75,7 +75,7 @@ class _BleHomePageState extends State<BleHomePage> {
     try {
       await _device?.disconnect();
       _device = device;
-      await device.connect(timeout: const Duration(seconds: 15), autoConnect: false);
+      await device.connect(license: License.free, timeout: const Duration(seconds: 15), autoConnect: false);
       await _connectionSub?.cancel();
       _connectionSub = device.connectionState.listen((state) {
         if (mounted) setState(() => _status = state == BluetoothConnectionState.connected ? 'Connected to ${device.platformName.isEmpty ? 'MP913i' : device.platformName}' : 'Disconnected');
@@ -115,7 +115,10 @@ class _BleHomePageState extends State<BleHomePage> {
   Widget build(BuildContext context) {
     final connected = _device != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('CROWN CONNECT'), subtitle: const Text('MP913i BLE connection test'), actions: [
+      appBar: AppBar(title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('CROWN CONNECT'),
+        Text('MP913i BLE connection test', style: TextStyle(fontSize: 12)),
+      ]), actions: [
         if (connected) TextButton(onPressed: _busy ? null : _disconnect, child: const Text('Disconnect'))
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
