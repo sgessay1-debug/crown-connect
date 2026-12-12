@@ -428,11 +428,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ] else
               _setupCard(),
             const SizedBox(height: 8),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                '홈 화면으로 나가도 차에 다가가면 자동으로 연결·해제되고, 멀어지면 모듈이 스스로 잠급니다. 앱 전환 화면에서 위로 밀어 강제 종료하면 iOS가 감시를 멈추니 종료하지 마세요.',
-                style: TextStyle(color: kMuted, fontSize: 11, height: 1.5),
+                Platform.isIOS
+                    ? '홈 화면으로 나가도 차에 다가가면 자동으로 연결·해제되고, 멀어지면 모듈이 스스로 잠급니다. 앱 전환 화면에서 위로 밀어 강제 종료하면 iOS가 감시를 멈추니 종료하지 마세요.'
+                    : '앱을 켜 두거나 백그라운드에 두면 차에 다가갈 때 자동으로 연결·해제되고, 멀어지면 모듈이 스스로 잠급니다. 최근 앱 목록에서 앱을 지우면 감시가 멈춥니다.',
+                style: const TextStyle(color: kMuted, fontSize: 11, height: 1.5),
               ),
             ),
           ],
@@ -530,8 +532,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 16),
           AspectRatio(aspectRatio: 346 / 96, child: CustomPaint(painter: _CarPainter())),
-          const SizedBox(height: 16),
-          _signingRow(),
+          if (Platform.isIOS) ...[
+            const SizedBox(height: 16),
+            _signingRow(),
+          ],
         ],
       ),
     );

@@ -1,4 +1,4 @@
-name: Build CROWN CONNECT iOS
+name: Build CROWN CONNECT (iOS + Android)
 
 on:
   workflow_dispatch:
@@ -61,3 +61,73 @@ jobs:
         with:
           name: crown-connect-unsigned-ipa
           path: crown-connect-unsigned.ipa
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.crownconnect --project-name crown_connect .
+          fi
+      - name: Set Bluetooth permissions and app name
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          python3 - "$M" <<'PY'
+          import sys, re
+          p = sys.argv[1]; s = open(p).read()
+          perms = '''
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+              <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+          '''
+          if 'BLUETOOTH_CONNECT' not in s:
+              s = s.replace('<application', perms + '    <application', 1)
+          s = re.sub(r'android:label="[^"]*"', 'android:label="CROWN CONNECT"', s, count=1)
+          open(p, 'w').write(s)
+          PY
+          grep -n "permission\|label" $M
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build APK
+        run: flutter build apk --release
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            PASS="$KEYSTORE_PASS"
+            echo "Signing with the saved release key (updates install over the old app)."
+          else
+            PASS=temporary-pass
+            keytool -genkeypair -keystore release.jks -alias crown -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=CROWN CONNECT"
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: signed with a one-time key. Installing a later build will need the old app removed first."
+          fi
+          "$APKSIGNER" sign --ks release.jks --ks-pass pass:"$PASS" --key-pass pass:"$PASS" \
+            --out crown-connect.apk build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs crown-connect.apk | head -3
+          rm -f release.jks
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: crown-connect-android-apk
+          path: crown-connect.apk
