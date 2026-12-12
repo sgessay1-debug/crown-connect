@@ -29,37 +29,41 @@ jobs:
 
       # 4. Podfile 생성 여부 확인
 
+
       - name: Ensure iOS Podfile
         shell: bash
         run: |
           set -e
 
-          if [ ! -f ios/Podfile ]; then
-            echo "Generating iOS platform in temporary project..."
+          echo "Checking Flutter project..."
 
-            rm -rf /tmp/crown_connect_ios
-
-            flutter create \
-              --platforms=ios \
-              --project-name crown_connect \
-              --org com.crownconnect \
-              /tmp/crown_connect_ios
-
-            if [ ! -f /tmp/crown_connect_ios/ios/Podfile ]; then
-              echo "ERROR: Temporary Podfile was not generated."
-              exit 1
-            fi
-
-            rm -rf ios
-            cp -R /tmp/crown_connect_ios/ios ./ios
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml not found."
+            exit 1
           fi
 
+          if [ ! -f lib/main.dart ]; then
+            echo "ERROR: lib/main.dart not found."
+            exit 1
+          fi
+
+          echo "Generating iOS platform in current project..."
+
+          flutter create \
+            --platforms=ios \
+            --project-name crown_connect \
+            --org com.crownconnect \
+            .
+
           if [ ! -f ios/Podfile ]; then
-            echo "ERROR: ios/Podfile is missing."
+            echo "ERROR: ios/Podfile was not generated."
+            echo "Checking generated iOS files..."
+            ls -la ios || true
             exit 1
           fi
 
           echo "SUCCESS: ios/Podfile exists."
+          ls -la ios/Podfile
 
 
       # 5. 블루투스 권한 설정
