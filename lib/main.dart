@@ -75,7 +75,8 @@ class _HomePageState extends State<HomePage> {
   bool _connected = false;
   bool _busy = false;
   String _status = '준비됨';
-  String _password = '000000';
+  final TextEditingController _pwdCtrl = TextEditingController(text: '000000');
+  String get _password => _pwdCtrl.text.trim().isEmpty ? '000000' : _pwdCtrl.text.trim();
 
   // proximity auto mode
   bool _autoMode = false;
@@ -272,6 +273,7 @@ class _HomePageState extends State<HomePage> {
     _connSub?.cancel();
     _notifySub?.cancel();
     _rssiTimer?.cancel();
+    _pwdCtrl.dispose();
     super.dispose();
   }
 
@@ -308,12 +310,25 @@ class _HomePageState extends State<HomePage> {
                     Text('신호: $_rssi dBm', style: const TextStyle(color: Colors.grey)),
                   ],
                   const SizedBox(height: 12),
-                  if (!_connected)
+                  if (!_connected) ...[
+                    TextField(
+                      controller: _pwdCtrl,
+                      keyboardType: TextInputType.number,
+                      obscureText: true,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: '비밀번호 (6자리)',
+                        helperText: '이 기기에만 저장되며 외부로 전송되지 않습니다',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     FilledButton.icon(
                       onPressed: (_scanning || _busy) ? null : _scan,
                       icon: const Icon(Icons.bluetooth_searching),
                       label: Text(_scanning ? '검색 중…' : 'MP913i 검색'),
                     ),
+                  ],
                 ],
               ),
             ),
