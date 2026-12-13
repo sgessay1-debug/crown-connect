@@ -144,6 +144,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _linkBusy = false;
   DateTime? _signExpiry;
   bool? _locked; // last command sent: true=locked, false=unlocked
+  bool _inBackground = false;
+  final List<String> _log = []; // 최근 기록 (자동 연결·해제 확인용)
 
   @override
   void initState() {
@@ -171,6 +173,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _distanceM = sp.getDouble('distanceM') ?? 5;
       _savedDeviceId = sp.getString('deviceId');
       _keepAlive = sp.getBool('keepAlive') ?? true;
+      _log..clear()..addAll(sp.getStringList('log') ?? []);
     });
     // auto-reconnect to the saved module on launch
     if (_savedDeviceId != null) {
@@ -239,6 +242,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (s == BluetoothConnectionState.connected) {
         _onLinkUp(device);
       } else if (s == BluetoothConnectionState.disconnected) {
+        if (_connected) _addLog('연결 끊김 (멀어짐)');
         _rssiGen++;
         // Android: FBP does not re-issue auto-connect by itself, so ask again.
         if (Platform.isAndroid && _connected && _keepAlive && _savedDeviceId != null) {
@@ -319,6 +323,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       } else {
         _connected = true;
       }
+      _addLog(_inBackground ? '자동 재연결 (백그라운드)' : '연결됨');
       if (_autoMode) _startProximity();
     } catch (e) {
       if (mounted) setState(() { _busy = false; _status = '로그인 실패: $e'; });
@@ -354,9 +359,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// RSSI loop driven by Bluetooth replies (not by a periodic Timer),
   /// so it keeps running as long as iOS keeps the BLE link alive.
+  /// RSSI loop driven by Bluetooth replies.
+  /// In the background no Dart timer is used: each readRssi reply is a
+  /// Bluetooth event that keeps iOS running the app, so the loop goes on
+  /// with the phone in a pocket until the car is unlocked (or 3 minutes pass).
   void _startProximity() {
     final gen = ++_rssiGen;
     _rssiBuf.clear();
+    final started = DateTime.now();
     () async {
       while (gen == _rssiGen && _autoMode) {
         final d = _device;
@@ -366,18 +376,41 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _rssiBuf.add(r);
           if (_rssiBuf.length > 4) _rssiBuf.removeAt(0);
           final avg = _rssiBuf.reduce((a, b) => a + b) ~/ _rssiBuf.length;
-          if (mounted) setState(() => _rssi = avg);
+          if (mounted && !_inBackground) setState(() => _rssi = avg);
           if (avg >= _unlockRssi && !_isUnlockedByProximity) {
             _isUnlockedByProximity = true;
             await _unlock();
+            _addLog('근접 해제${_inBackground ? ' (주머니 속)' : ''} · $avg dBm');
           } else if (avg <= _lockRssi && _isUnlockedByProximity) {
             _isUnlockedByProximity = false;
             await _lock();
+            _addLog('멀어짐 잠금 · $avg dBm');
           }
         } catch (_) {}
-        await Future.delayed(const Duration(milliseconds: 1500));
+        if (_inBackground) {
+          // Background: done once unlocked (the module locks by itself when we leave),
+          // and give up after 3 minutes to save battery.
+          if (_isUnlockedByProximity) break;
+          if (DateTime.now().difference(started).inMinutes >= 3) {
+            _addLog('3분 동안 가까워지지 않아 대기 종료');
+            break;
+          }
+          await Future<void>.value(); // no timer: next read starts right away
+        } else {
+          await Future.delayed(const Duration(milliseconds: 1500));
+        }
       }
     }();
+  }
+
+  Future<void> _addLog(String msg) async {
+    final now = DateTime.now();
+    final t = '${now.month}/${now.day} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    _log.insert(0, '$t  $msg');
+    if (_log.length > 8) _log.removeLast();
+    if (mounted && !_inBackground) setState(() {});
+    final sp = await SharedPreferences.getInstance();
+    await sp.setStringList('log', _log);
   }
 
   void _toggleAuto(bool on) {
@@ -397,6 +430,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inBackground = state != AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
       // Sideloadly may have re-signed the app in the meantime
       setState(() => _signExpiry = readSigningExpiry());
@@ -680,6 +714,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               }
             },
           ),
+          if (_log.isNotEmpty) ...[
+            const Divider(height: 1, color: kDivider),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('최근 기록', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kInk)),
+                  const SizedBox(height: 6),
+                  for (final l in _log)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(l, style: const TextStyle(fontSize: 12, color: kMuted)),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
